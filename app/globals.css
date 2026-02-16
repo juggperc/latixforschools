@@ -1,0 +1,32 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 248 250 252;
+  --foreground: 15 23 42;
+  --card: 255 255 255;
+  --card-foreground: 15 23 42;
+  --muted: 241 245 249;
+  --muted-foreground: 71 85 105;
+  --border: 226 232 240;
+  --ring: 15 23 42;
+  --primary: 15 23 42;
+  --primary-foreground: 248 250 252;
+}
+
+* {
+  @apply border-slate-200;
+}
+
+body {
+  color: rgb(var(--foreground));
+  background:
+    radial-gradient(circle at top left, rgba(186, 230, 253, 0.45), transparent 40%),
+    radial-gradient(circle at 80% 30%, rgba(191, 219, 254, 0.3), transparent 35%),
+    rgb(var(--background));
+}
+
+::selection {
+  background: rgb(15 23 42 / 0.15);
+}

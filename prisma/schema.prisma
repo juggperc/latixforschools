@@ -1,0 +1,195 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  admin
+  staff
+}
+
+enum AdminRole {
+  owner
+  support
+}
+
+enum DocumentSourceType {
+  upload
+  website_crawl
+}
+
+enum MessageRole {
+  system
+  user
+  assistant
+}
+
+enum SubscriptionPlan {
+  trial
+  basic
+  pro
+}
+
+enum SubscriptionStatus {
+  trialing
+  active
+  past_due
+  canceled
+}
+
+model School {
+  id             String            @id @default(uuid()) @db.Uuid
+  name           String
+  slug           String            @unique
+  adminEmail     String            @map("admin_email")
+  phoneNumber    String?           @map("phone_number")
+  websiteUrl     String?           @map("website_url")
+  logoUrl        String?           @map("logo_url")
+  primaryColor   String?           @map("primary_color")
+  secondaryColor String?           @map("secondary_color")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+  users          User[]
+  documents      Document[]
+  documentChunks DocumentChunk[]
+  conversations  Conversation[]
+  leads          Lead[]
+  settings       SchoolSetting?
+  subscription   Subscription?
+
+  @@map("schools")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  schoolId     String   @map("school_id") @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(staff)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  school       School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@map("users")
+}
+
+model Document {
+  id          String             @id @default(uuid()) @db.Uuid
+  schoolId    String             @map("school_id") @db.Uuid
+  title       String
+  filePath    String             @map("file_path")
+  sourceType  DocumentSourceType @map("source_type")
+  url         String?
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+  school      School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  chunks      DocumentChunk[]
+
+  @@index([schoolId])
+  @@map("documents")
+}
+
+model DocumentChunk {
+  id              String                  @id @default(uuid()) @db.Uuid
+  schoolId        String                  @map("school_id") @db.Uuid
+  documentId      String                  @map("document_id") @db.Uuid
+  content         String                  @db.Text
+  embedding       Unsupported("vector(1536)")? @map("embedding")
+  embeddingValues Json?                   @map("embedding_values")
+  createdAt       DateTime                @default(now()) @map("created_at")
+  school          School                  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  document        Document                @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([documentId])
+  @@map("document_chunks")
+}
+
+model Conversation {
+  id                String    @id @default(uuid()) @db.Uuid
+  schoolId          String    @map("school_id") @db.Uuid
+  externalSessionId String    @map("external_session_id")
+  startedAt         DateTime  @default(now()) @map("started_at")
+  lastMessageAt     DateTime  @default(now()) @map("last_message_at")
+  school            School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  messages          Message[]
+  leads             Lead[]
+
+  @@index([schoolId])
+  @@unique([schoolId, externalSessionId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @map("conversation_id") @db.Uuid
+  role           MessageRole
+  content        String      @db.Text
+  createdAt      DateTime    @default(now()) @map("created_at")
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+model Lead {
+  id             String        @id @default(uuid()) @db.Uuid
+  schoolId       String        @map("school_id") @db.Uuid
+  conversationId String?       @map("conversation_id") @db.Uuid
+  parentName     String?       @map("parent_name")
+  parentEmail    String?       @map("parent_email")
+  parentPhone    String?       @map("parent_phone")
+  message        String        @db.Text
+  createdAt      DateTime      @default(now()) @map("created_at")
+  school         School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([schoolId])
+  @@map("leads")
+}
+
+model SchoolSetting {
+  id                       String   @id @default(uuid()) @db.Uuid
+  schoolId                 String   @unique @map("school_id") @db.Uuid
+  escalationEmail          String?  @map("escalation_email")
+  escalationPhone          String?  @map("escalation_phone")
+  allowAfterHoursResponses Boolean  @default(true) @map("allow_after_hours_responses")
+  personalityTone          String   @default("Friendly, clear, and concise") @map("personality_tone")
+  maxContextTokens         Int      @default(3000) @map("max_context_tokens")
+  safetyConfig             Json?    @map("safety_config")
+  createdAt                DateTime @default(now()) @map("created_at")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+  school                   School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@map("school_settings")
+}
+
+model Subscription {
+  id               String             @id @default(uuid()) @db.Uuid
+  schoolId         String             @unique @map("school_id") @db.Uuid
+  plan             SubscriptionPlan   @default(trial)
+  status           SubscriptionStatus @default(trialing)
+  mrrCents         Int                @default(0) @map("mrr_cents")
+  currentPeriodEnd DateTime?          @map("current_period_end")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+  school           School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+model AdminUser {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  role         AdminRole @default(support)
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@map("admin_users")
+}
